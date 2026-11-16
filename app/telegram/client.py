@@ -112,17 +112,20 @@ class TelegramBotClient:
                     return
 
                 chat = await event.get_chat()
-                chat_id = str(getattr(chat, "id", ""))
+                chat_id = str(event.chat_id or getattr(chat, "id", ""))
+                raw_id = str(getattr(chat, "id", ""))
                 chat_username = getattr(chat, "username", "") or ""
                 chat_title = getattr(chat, "title", "") or chat_username or chat_id
 
                 norm_chat_id = str(normalize_telegram_target(chat_id))
+                norm_raw_id = str(normalize_telegram_target(raw_id)) if raw_id else norm_chat_id
+
                 matching_source = None
                 for src in source_channels:
                     norm_src_id = str(normalize_telegram_target(src.channel_id))
                     src_username = src.channel_id.strip().lstrip("@").lower()
                     if (
-                        norm_src_id == norm_chat_id
+                        norm_src_id in (norm_chat_id, norm_raw_id)
                         or (chat_username and src_username == chat_username.lower())
                     ):
                         matching_source = src
@@ -130,6 +133,8 @@ class TelegramBotClient:
 
                 if not matching_source:
                     return
+
+                add_log("INFO", f"Intercepted message in source channel '{matching_source.label}' ({chat_title})", db_path=self.db_path)
 
                 text = event.raw_text or ""
                 if not text.strip():

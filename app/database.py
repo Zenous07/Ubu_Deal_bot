@@ -48,12 +48,32 @@ def init_db(db_path: Optional[Union[str, Path]] = None, test_db: Optional[Union[
             CREATE TABLE IF NOT EXISTS channels (
                 id INTEGER PRIMARY KEY AUTOINCREMENT,
                 messaging_platform TEXT,
-                channel_id TEXT UNIQUE,
+                channel_id TEXT,
                 label TEXT,
                 direction TEXT,
-                enabled INTEGER DEFAULT 1
+                enabled INTEGER DEFAULT 1,
+                UNIQUE(channel_id, direction)
             );
         """)
+
+        # Migration: if channels table has old channel_id UNIQUE constraint, migrate it
+        cursor.execute("SELECT sql FROM sqlite_master WHERE type='table' AND name='channels'")
+        tbl_info = cursor.fetchone()
+        if tbl_info and "channel_id TEXT UNIQUE" in tbl_info[0]:
+            cursor.execute("""
+                CREATE TABLE channels_new (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    messaging_platform TEXT,
+                    channel_id TEXT,
+                    label TEXT,
+                    direction TEXT,
+                    enabled INTEGER DEFAULT 1,
+                    UNIQUE(channel_id, direction)
+                );
+            """)
+            cursor.execute("INSERT OR IGNORE INTO channels_new SELECT id, messaging_platform, channel_id, label, direction, enabled FROM channels")
+            cursor.execute("DROP TABLE channels")
+            cursor.execute("ALTER TABLE channels_new RENAME TO channels")
 
         # Affiliate tags table
         cursor.execute("""
@@ -251,7 +271,7 @@ def add_channel(messaging_platform: str, channel_id: str, label: str, direction:
         cursor.execute(
             """INSERT INTO channels (messaging_platform, channel_id, label, direction, enabled)
                VALUES (?, ?, ?, ?, ?)
-               ON CONFLICT(channel_id) DO UPDATE SET messaging_platform=excluded.messaging_platform, label=excluded.label, direction=excluded.direction, enabled=excluded.enabled""",
+               ON CONFLICT(channel_id, direction) DO UPDATE SET messaging_platform=excluded.messaging_platform, label=excluded.label, enabled=excluded.enabled""",
             (messaging_platform.lower(), str(channel_id).strip(), label.strip(), direction.lower(), 1 if enabled else 0),
         )
         chan_id = cursor.lastrowid
