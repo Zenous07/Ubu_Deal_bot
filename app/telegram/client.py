@@ -24,13 +24,15 @@ class TelegramBotClient:
 
         if client is not None:
             self.client = client
-        else:
+        elif config.telegram_api_id and config.telegram_api_hash:
             session_file = Path(config.base_dir) / f"{config.telegram_session_name}.session"
             self.client = TelegramClient(
                 str(session_file),
                 config.telegram_api_id,
                 config.telegram_api_hash,
             )
+        else:
+            self.client = None
 
     async def send_deal(
         self,
@@ -47,11 +49,14 @@ class TelegramBotClient:
             add_log("WARNING", "No destination channels configured to send deal", db_path=self.db_path)
             return False
 
+        if not self.client:
+            add_log("WARNING", "Cannot send deal: Telegram client not initialized", db_path=self.db_path)
+            return False
+
         any_success = False
 
         for dest in destinations:
             dest_target = dest.strip()
-            # If numeric string e.g. -100123456789, parse as int
             try:
                 if dest_target.startswith("-") or dest_target.isdigit():
                     dest_target = int(dest_target)
@@ -80,13 +85,16 @@ class TelegramBotClient:
 
     async def start_listening(self) -> None:
         """Connect the client and register message event listeners for source channels."""
+        if not self.client:
+            add_log("WARNING", "Cannot start Telegram listener: client not configured", db_path=self.db_path)
+            return
+
         if not self._custom_client:
             await self.client.start(phone=config.telegram_phone)
 
         @self.client.on(events.NewMessage)
         async def on_new_message(event):
             try:
-                # Query enabled Telegram source channels dynamically
                 source_channels = get_channels(
                     direction="source",
                     messaging_platform="telegram",
@@ -101,7 +109,6 @@ class TelegramBotClient:
                 chat_username = getattr(chat, "username", "") or ""
                 chat_title = getattr(chat, "title", "") or chat_username or chat_id
 
-                # Match by channel_id (e.g. -100..., numeric, or username with/without @)
                 matching_source = None
                 for src in source_channels:
                     src_id = src.channel_id.strip().lstrip("@").lower()
@@ -120,7 +127,6 @@ class TelegramBotClient:
                 if not text.strip():
                     return
 
-                # Download photo if attached
                 photo_path = None
                 has_photo = bool(event.photo or (event.media and hasattr(event.media, "photo")))
                 if has_photo:
@@ -146,7 +152,7 @@ class TelegramBotClient:
     async def stop(self) -> None:
         """Disconnect Telegram client."""
         try:
-            if hasattr(self.client, "disconnect"):
+            if self.client and hasattr(self.client, "disconnect"):
                 await self.client.disconnect()
         except Exception:
             pass
