@@ -1,0 +1,15 @@
+[Unit]
+Description=DealBot — Local Ubuntu Edition (Telegram & WhatsApp Affiliate Deal Bot)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+WorkingDirectory=%h/dealbot
+ExecStart=%h/dealbot/venv/bin/python -m app.main
+Restart=always
+RestartSec=10
+Environment=PYTHONUNBUFFERED=1
+
+[Install]
+WantedBy=default.target
