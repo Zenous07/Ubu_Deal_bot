@@ -9,6 +9,18 @@ from app.config import config
 from app.database import get_channels, add_log
 from app.models import DealPayload
 
+def normalize_telegram_target(target: Union[str, int]) -> Union[str, int]:
+    """Normalize Telegram target to int (-100...) or @username."""
+    t = str(target).strip()
+    if t.startswith("@"):
+        return t
+    clean = t.lstrip("-")
+    if clean.isdigit():
+        if t.startswith("-100"):
+            return int(t)
+        return int(f"-100{clean}")
+    return t
+
 class TelegramBotClient:
     """Telethon Userbot client for listening to source deal channels and publishing deals."""
 
@@ -56,12 +68,7 @@ class TelegramBotClient:
         any_success = False
 
         for dest in destinations:
-            dest_target = dest.strip()
-            try:
-                if dest_target.startswith("-") or dest_target.isdigit():
-                    dest_target = int(dest_target)
-            except ValueError:
-                pass
+            dest_target = normalize_telegram_target(dest)
 
             success = False
             for attempt in range(max_retries):
@@ -109,13 +116,14 @@ class TelegramBotClient:
                 chat_username = getattr(chat, "username", "") or ""
                 chat_title = getattr(chat, "title", "") or chat_username or chat_id
 
+                norm_chat_id = str(normalize_telegram_target(chat_id))
                 matching_source = None
                 for src in source_channels:
-                    src_id = src.channel_id.strip().lstrip("@").lower()
+                    norm_src_id = str(normalize_telegram_target(src.channel_id))
+                    src_username = src.channel_id.strip().lstrip("@").lower()
                     if (
-                        src_id == chat_id
-                        or src_id == f"-100{chat_id}"
-                        or (chat_username and src_id == chat_username.lower())
+                        norm_src_id == norm_chat_id
+                        or (chat_username and src_username == chat_username.lower())
                     ):
                         matching_source = src
                         break
