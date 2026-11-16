@@ -1,0 +1,152 @@
+import asyncio
+import os
+import uuid
+from pathlib import Path
+from typing import Optional, List, Callable, Awaitable, Union, Any
+from telethon import TelegramClient, events
+from telethon.errors import FloodWaitError
+from app.config import config
+from app.database import get_channels, add_log
+from app.models import DealPayload
+
+class TelegramBotClient:
+    """Telethon Userbot client for listening to source deal channels and publishing deals."""
+
+    def __init__(
+        self,
+        db_path: Optional[Union[str, Path]] = None,
+        client: Optional[Any] = None,
+        deal_handler: Optional[Callable[[DealPayload], Awaitable[None]]] = None,
+    ):
+        self.db_path = db_path
+        self.deal_handler = deal_handler
+        self._custom_client = client is not None
+
+        if client is not None:
+            self.client = client
+        else:
+            session_file = Path(config.base_dir) / f"{config.telegram_session_name}.session"
+            self.client = TelegramClient(
+                str(session_file),
+                config.telegram_api_id,
+                config.telegram_api_hash,
+            )
+
+    async def send_deal(
+        self,
+        destinations: List[str],
+        text: str,
+        photo_path: Optional[str] = None,
+        max_retries: int = 3,
+    ) -> bool:
+        """
+        Send a formatted deal (text and optional photo) to destination channels.
+        Handles Telethon FloodWaitError automatically.
+        """
+        if not destinations:
+            add_log("WARNING", "No destination channels configured to send deal", db_path=self.db_path)
+            return False
+
+        any_success = False
+
+        for dest in destinations:
+            dest_target = dest.strip()
+            # If numeric string e.g. -100123456789, parse as int
+            try:
+                if dest_target.startswith("-") or dest_target.isdigit():
+                    dest_target = int(dest_target)
+            except ValueError:
+                pass
+
+            success = False
+            for attempt in range(max_retries):
+                try:
+                    if photo_path and Path(photo_path).exists():
+                        await self.client.send_file(dest_target, str(photo_path), caption=text)
+                    else:
+                        await self.client.send_message(dest_target, text)
+                    success = True
+                    any_success = True
+                    break
+                except FloodWaitError as e:
+                    wait_seconds = getattr(e, "seconds", 10) or 10
+                    add_log("WARNING", f"Telegram FloodWait: sleeping {wait_seconds}s before retrying", db_path=self.db_path)
+                    await asyncio.sleep(wait_seconds)
+                except Exception as e:
+                    add_log("ERROR", f"Failed to send deal to {dest}: {e}", db_path=self.db_path)
+                    break
+
+        return any_success
+
+    async def start_listening(self) -> None:
+        """Connect the client and register message event listeners for source channels."""
+        if not self._custom_client:
+            await self.client.start(phone=config.telegram_phone)
+
+        @self.client.on(events.NewMessage)
+        async def on_new_message(event):
+            try:
+                # Query enabled Telegram source channels dynamically
+                source_channels = get_channels(
+                    direction="source",
+                    messaging_platform="telegram",
+                    enabled_only=True,
+                    db_path=self.db_path,
+                )
+                if not source_channels:
+                    return
+
+                chat = await event.get_chat()
+                chat_id = str(getattr(chat, "id", ""))
+                chat_username = getattr(chat, "username", "") or ""
+                chat_title = getattr(chat, "title", "") or chat_username or chat_id
+
+                # Match by channel_id (e.g. -100..., numeric, or username with/without @)
+                matching_source = None
+                for src in source_channels:
+                    src_id = src.channel_id.strip().lstrip("@").lower()
+                    if (
+                        src_id == chat_id
+                        or src_id == f"-100{chat_id}"
+                        or (chat_username and src_id == chat_username.lower())
+                    ):
+                        matching_source = src
+                        break
+
+                if not matching_source:
+                    return
+
+                text = event.raw_text or ""
+                if not text.strip():
+                    return
+
+                # Download photo if attached
+                photo_path = None
+                has_photo = bool(event.photo or (event.media and hasattr(event.media, "photo")))
+                if has_photo:
+                    temp_name = f"deal_{uuid.uuid4().hex[:8]}.jpg"
+                    dest_file = config.media_temp_dir / temp_name
+                    downloaded = await event.download_media(file=str(dest_file))
+                    if downloaded:
+                        photo_path = str(downloaded)
+
+                payload = DealPayload(
+                    source_channel=matching_source.label or chat_title,
+                    raw_text=text,
+                    has_photo=has_photo,
+                    photo_path=photo_path,
+                )
+
+                if self.deal_handler:
+                    await self.deal_handler(payload)
+
+            except Exception as e:
+                add_log("ERROR", f"Error handling Telegram message: {e}", db_path=self.db_path)
+
+    async def stop(self) -> None:
+        """Disconnect Telegram client."""
+        try:
+            if hasattr(self.client, "disconnect"):
+                await self.client.disconnect()
+        except Exception:
+            pass
