@@ -33,6 +33,7 @@ class TelegramBotClient:
         self.db_path = db_path
         self.deal_handler = deal_handler
         self._custom_client = client is not None
+        self._listener_task: Optional[asyncio.Task] = None
 
         if client is not None:
             self.client = client
@@ -91,7 +92,7 @@ class TelegramBotClient:
         return any_success
 
     async def start_listening(self) -> None:
-        """Connect the client and register message event listeners for source channels."""
+        """Connect the client, register message event listeners, and run Telethon's update loop as a background task."""
         if not self.client:
             add_log("WARNING", "Cannot start Telegram listener: client not configured", db_path=self.db_path)
             return
@@ -162,8 +163,21 @@ class TelegramBotClient:
             except Exception as e:
                 add_log("ERROR", f"Error handling Telegram message: {e}", db_path=self.db_path)
 
+        # Run Telethon's internal update receiver as a background asyncio task
+        # so it works concurrently with uvicorn instead of blocking it.
+        self._listener_task = asyncio.create_task(self.client.run_until_disconnected())
+
     async def stop(self) -> None:
-        """Disconnect Telegram client."""
+        """Disconnect Telegram client and cancel listener task."""
+        try:
+            if self._listener_task and not self._listener_task.done():
+                self._listener_task.cancel()
+                try:
+                    await self._listener_task
+                except (asyncio.CancelledError, Exception):
+                    pass
+        except Exception:
+            pass
         try:
             if self.client and hasattr(self.client, "disconnect"):
                 await self.client.disconnect()
