@@ -1,0 +1,42 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>{% block title %}DealBot — Local Dashboard{% endblock %}</title>
+  <link rel="stylesheet" href="/static/app.css">
+</head>
+<body>
+  <nav>
+    <a href="/" class="brand">
+      <span>⚡ DealBot</span>
+      <span id="botStatusPill" class="badge {% if bot_paused %}badge-duplicate{% else %}badge-posted{% endif %}">
+        {% if bot_paused %}PAUSED{% else %}ACTIVE{% endif %}
+      </span>
+    </a>
+    <ul class="nav-links">
+      <li><a href="/" class="{% if active_tab == 'feed' %}active{% endif %}">Live Feed</a></li>
+      <li><a href="/tags" class="{% if active_tab == 'tags' %}active{% endif %}">Affiliate Tags</a></li>
+      <li><a href="/channels" class="{% if active_tab == 'channels' %}active{% endif %}">Channels</a></li>
+      <li><a href="/settings" class="{% if active_tab == 'settings' %}active{% endif %}">Settings</a></li>
+      <li><a href="/logs" class="{% if active_tab == 'logs' %}active{% endif %}">Logs</a></li>
+    </ul>
+    <div class="nav-controls">
+      <button id="pauseResumeBtn" class="btn {% if bot_paused %}btn-primary{% else %}btn-secondary{% endif %}" data-paused="{{ 'true' if bot_paused else 'false' }}" onclick="toggleBotPause()">
+        {% if bot_paused %}▶ Resume Bot{% else %}⏸ Pause Bot{% endif %}
+      </button>
+    </div>
+  </nav>
+
+  <main class="container">
+    {% block content %}{% endblock %}
+  </main>
+
+  <footer>
+    DealBot v1.5 · Local Ubuntu Edition · Runs securely on localhost
+  </footer>
+
+  <script src="/static/app.js"></script>
+  {% block scripts %}{% endblock %}
+</body>
+</html>

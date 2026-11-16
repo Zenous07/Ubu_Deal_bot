@@ -1,0 +1,53 @@
+{% extends "base.html" %}
+
+{% block content %}
+<div class="card" style="max-width: 600px; margin: 0 auto;">
+  <div class="card-header">
+    <h2 class="card-title">Bot Pipeline Settings</h2>
+  </div>
+  <p style="color: var(--text-muted); margin-bottom: 1.5rem;">
+    Configure rate limits, freshness safeguards, and duplicate windows. Settings take effect immediately.
+  </p>
+  <form onsubmit="saveSettings(event)">
+    <div class="form-group">
+      <label>Minimum Gap Between Posts (Seconds)</label>
+      <input type="number" id="minGap" min="5" max="300" value="{{ config.min_gap_seconds }}" required>
+      <small style="color: var(--text-muted);">Default: 30s. Prevents flooding your destination channel.</small>
+    </div>
+    <div class="form-group">
+      <label>Deal Freshness Window (Minutes)</label>
+      <input type="number" id="freshnessWindow" min="1" max="120" value="{{ config.freshness_window_minutes }}" required>
+      <small style="color: var(--text-muted);">Default: 10m. Deals older than this in queue will be discarded as stale.</small>
+    </div>
+    <div class="form-group">
+      <label>Duplicate Window (Hours)</label>
+      <input type="number" id="dupWindow" min="0" max="168" value="{{ config.duplicate_window_hours }}" required>
+      <small style="color: var(--text-muted);">Default: 24h. Hours before same URL can be reposted (set to 0 to disable).</small>
+    </div>
+    <button type="submit" class="btn btn-primary" style="width: 100%; margin-top: 1rem;">Save Settings</button>
+  </form>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+async function saveSettings(e) {
+  e.preventDefault();
+  const payload = {
+    min_gap_seconds: parseInt(document.getElementById("minGap").value),
+    freshness_window_minutes: parseInt(document.getElementById("freshnessWindow").value),
+    duplicate_window_hours: parseInt(document.getElementById("dupWindow").value),
+  };
+  const res = await fetch("/api/settings", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(payload)
+  });
+  if (res.ok) {
+    alert("Settings saved successfully!");
+  } else {
+    alert("Failed to save settings.");
+  }
+}
+</script>
+{% endblock %}

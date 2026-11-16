@@ -1,0 +1,40 @@
+{% extends "base.html" %}
+
+{% block content %}
+<div class="card">
+  <div class="card-header">
+    <h2 class="card-title">System Logs (Last 50 Entries)</h2>
+    <button class="btn btn-secondary" onclick="window.location.reload()">🔄 Refresh Logs</button>
+  </div>
+  <div style="overflow-x: auto;">
+    <table>
+      <thead>
+        <tr>
+          <th>Time</th>
+          <th>Level</th>
+          <th>Message</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for log in logs %}
+        <tr>
+          <td style="white-space: nowrap;"><code>{{ log.created_at }}</code></td>
+          <td>
+            <span class="badge {% if log.level == 'ERROR' %}badge-failed{% elif log.level == 'WARNING' %}badge-duplicate{% else %}badge-posted{% endif %}">
+              {{ log.level }}
+            </span>
+          </td>
+          <td><code>{{ log.message }}</code></td>
+        </tr>
+        {% else %}
+        <tr>
+          <td colspan="3" style="text-align: center; color: var(--text-muted); padding: 2rem;">
+            No logs recorded. System running smoothly!
+          </td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+{% endblock %}

@@ -1,0 +1,121 @@
+{% extends "base.html" %}
+
+{% block content %}
+<div class="card">
+  <div class="card-header">
+    <h2 class="card-title">Channel Manager</h2>
+    <button class="btn btn-primary" onclick="document.getElementById('addChannelModal').style.display='block'">+ Add Channel / Group</button>
+  </div>
+  <p style="color: var(--text-muted); margin-bottom: 1.5rem;">
+    Configure incoming source channels (monitored for deals) and outgoing destination channels (where your monetised deals are reposted).
+  </p>
+  <div style="overflow-x: auto;">
+    <table>
+      <thead>
+        <tr>
+          <th>Platform</th>
+          <th>Label</th>
+          <th>Channel ID / Username / JID</th>
+          <th>Direction</th>
+          <th>Enabled</th>
+          <th>Actions</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for ch in channels %}
+        <tr>
+          <td><span class="badge badge-posted">{{ ch.messaging_platform }}</span></td>
+          <td><strong>{{ ch.label }}</strong></td>
+          <td><code>{{ ch.channel_id }}</code></td>
+          <td><span class="badge badge-{{ 'duplicate' if ch.direction == 'source' else 'posted' }}">{{ ch.direction }}</span></td>
+          <td>
+            <label class="switch">
+              <input type="checkbox" {% if ch.enabled %}checked{% endif %} onchange="toggleChannel({{ ch.id }}, this.checked)">
+              <span class="slider"></span>
+            </label>
+          </td>
+          <td>
+            <button class="btn btn-danger" style="padding: 0.3rem 0.6rem; font-size: 0.75rem;" onclick="deleteChannel({{ ch.id }})">Delete</button>
+          </td>
+        </tr>
+        {% else %}
+        <tr>
+          <td colspan="6" style="text-align: center; color: var(--text-muted); padding: 2rem;">
+            No channels configured yet. Click "Add Channel / Group" above.
+          </td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+
+<div id="addChannelModal" class="card" style="display: none; border-color: var(--accent);">
+  <h3 class="card-title" style="margin-bottom: 1rem;">Add Channel or Group</h3>
+  <form onsubmit="submitNewChannel(event)">
+    <div class="form-group">
+      <label>Messaging Platform</label>
+      <select id="newPlatform">
+        <option value="telegram">Telegram</option>
+        <option value="whatsapp">WhatsApp</option>
+      </select>
+    </div>
+    <div class="form-group">
+      <label>Direction</label>
+      <select id="newDirection">
+        <option value="source">Source (Listen to deals)</option>
+        <option value="destination">Destination (Post your monetised deals)</option>
+      </select>
+    </div>
+    <div class="form-group">
+      <label>Channel Label (e.g. Loot Deals Source, My Official Deals Channel)</label>
+      <input type="text" id="newLabel" required placeholder="My Best Deals">
+    </div>
+    <div class="form-group">
+      <label>Channel ID / Username / JID</label>
+      <input type="text" id="newChannelId" required placeholder="@mydealchannel or -100123456789 or 1203630248@g.us">
+    </div>
+    <div style="display: flex; gap: 1rem;">
+      <button type="submit" class="btn btn-primary">Save Channel</button>
+      <button type="button" class="btn btn-secondary" onclick="document.getElementById('addChannelModal').style.display='none'">Cancel</button>
+    </div>
+  </form>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+async function toggleChannel(id, enabled) {
+  await fetch(`/api/channels/${id}/toggle`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ enabled: enabled })
+  });
+}
+
+async function deleteChannel(id) {
+  if (confirm("Are you sure you want to remove this channel?")) {
+    await fetch(`/api/channels/${id}/delete`, { method: "POST" });
+    window.location.reload();
+  }
+}
+
+async function submitNewChannel(e) {
+  e.preventDefault();
+  const payload = {
+    messaging_platform: document.getElementById("newPlatform").value,
+    direction: document.getElementById("newDirection").value,
+    label: document.getElementById("newLabel").value,
+    channel_id: document.getElementById("newChannelId").value,
+  };
+  const res = await fetch("/api/channels", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(payload)
+  });
+  if (res.ok) {
+    window.location.reload();
+  }
+}
+</script>
+{% endblock %}

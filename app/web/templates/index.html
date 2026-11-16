@@ -1,0 +1,72 @@
+{% extends "base.html" %}
+
+{% block content %}
+<div class="stats-grid">
+  <div class="stat-card">
+    <div class="label">Posted Today</div>
+    <div class="val" id="statToday">{{ stats.posted_today }}</div>
+  </div>
+  <div class="stat-card">
+    <div class="label">Posted This Week</div>
+    <div class="val" id="statWeek">{{ stats.posted_week }}</div>
+  </div>
+  <div class="stat-card">
+    <div class="label">Posted All Time</div>
+    <div class="val" id="statAllTime">{{ stats.posted_all_time }}</div>
+  </div>
+  <div class="stat-card">
+    <div class="label">Duplicates Prevented</div>
+    <div class="val" id="statDups">{{ stats.duplicates_skipped }}</div>
+  </div>
+</div>
+
+<div class="card">
+  <div class="card-header">
+    <h2 class="card-title">Live Deal Feed</h2>
+    <div>
+      <button class="btn btn-secondary" onclick="refreshLiveDeals()">🔄 Refresh Feed</button>
+    </div>
+  </div>
+  <div style="overflow-x: auto;">
+    <table>
+      <thead>
+        <tr>
+          <th>Product Name</th>
+          <th>Platform</th>
+          <th>Price</th>
+          <th>Source Channel</th>
+          <th>Status</th>
+          <th>Time</th>
+        </tr>
+      </thead>
+      <tbody id="dealsTableBody">
+        {% for deal in deals %}
+        <tr>
+          <td>
+            <strong>
+              <a href="{{ deal.affiliate_url or deal.original_url or '#' }}" target="_blank" style="color: inherit; text-decoration: none;">
+                {{ deal.product_name or "Unknown Product" }}
+              </a>
+            </strong>
+            {% if deal.has_photo %}📷{% endif %}
+          </td>
+          <td>{{ deal.platform or "Direct" }}</td>
+          <td>{{ deal.price or "-" }}</td>
+          <td>{{ deal.source_channel or "-" }}</td>
+          <td>
+            <span class="badge badge-{{ deal.status }}">{{ deal.status }}</span>
+          </td>
+          <td>{{ deal.created_at.strftime('%H:%M:%S') if deal.created_at else '-' }}</td>
+        </tr>
+        {% else %}
+        <tr>
+          <td colspan="6" style="text-align: center; color: var(--text-muted); padding: 2rem;">
+            No deals processed yet. Listening for new messages...
+          </td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+{% endblock %}
