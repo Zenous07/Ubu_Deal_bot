@@ -3,6 +3,10 @@ import tempfile
 from pathlib import Path
 from typing import Optional
 from pydantic import BaseModel, Field
+from dotenv import load_dotenv  # pip install python-dotenv
+
+# Load .env before Config() is created (real env vars still take priority)
+load_dotenv(Path(__file__).resolve().parent.parent / ".env")
 
 class Config(BaseModel):
     # Telegram Userbot settings
