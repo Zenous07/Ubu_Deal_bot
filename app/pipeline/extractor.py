@@ -1,10 +1,11 @@
+import asyncio
 import re
 from typing import List, Optional
 from urllib.parse import urljoin
 import httpx
 
 URL_REGEX = re.compile(
-    r'(https?://[^\s<>"\')]+[^\s<>"\'.,;!?:)])',
+    r'(https?://[^\s<>"\')]+[^\s<>"\'.,;!?:)*_~\]])',
     re.IGNORECASE,
 )
 
@@ -56,7 +57,7 @@ async def expand_url(url: str, timeout: float = 8.0, max_redirects: int = 5) -> 
     current_url = url
 
     try:
-        async with httpx.AsyncClient(timeout=timeout, follow_redirects=True) as client:
+        async with httpx.AsyncClient(timeout=timeout, follow_redirects=True, max_redirects=max_redirects) as client:
             try:
                 resp = await client.head(current_url, headers=headers)
                 # If the client followed redirects to a 200 OK
@@ -67,8 +68,8 @@ async def expand_url(url: str, timeout: float = 8.0, max_redirects: int = 5) -> 
                     loc = resp.headers.get("Location") or resp.headers.get("location")
                     if loc:
                         return urljoin(str(resp.url), loc)
-                if resp.status_code == 405:
-                    # Fallback to GET for servers that reject HEAD
+                if resp.status_code in (400, 403, 405):
+                    # Fallback to GET for servers that reject or block HEAD
                     async with client.stream("GET", current_url, headers=headers) as get_resp:
                         if get_resp.is_redirect:
                             loc = get_resp.headers.get("Location") or get_resp.headers.get("location")
@@ -84,6 +85,12 @@ async def expand_url(url: str, timeout: float = 8.0, max_redirects: int = 5) -> 
         pass
 
     return current_url
+
+async def expand_urls(urls: List[str], timeout: float = 8.0, max_redirects: int = 5) -> List[str]:
+    """Expand multiple URLs concurrently while preserving order."""
+    if not urls:
+        return []
+    return list(await asyncio.gather(*(expand_url(u, timeout=timeout, max_redirects=max_redirects) for u in urls)))
 
 async def extract_and_expand_first_url(text: str) -> Optional[str]:
     """Extract the first URL from text and expand it if it's shortened."""

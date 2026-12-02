@@ -11,7 +11,7 @@ from app.database import (
     get_channels,
     add_log,
 )
-from app.pipeline.formatter import format_deal_message
+from app.pipeline.formatter import format_deal_message, format_multi_deal_message
 
 class DealQueuePublisher:
     """
@@ -103,12 +103,19 @@ class DealQueuePublisher:
             await asyncio.sleep(wait_time)
 
         # 3. Format message
-        formatted_message = format_deal_message(
-            affiliate_url=deal.affiliate_url or deal.original_url or "",
-            product_name=deal.product_name,
-            price=deal.price,
-            original_price=deal.original_price,
-        )
+        if len(deal.url_replacements) > 1 or len(deal.affiliate_urls) > 1:
+            formatted_message = format_multi_deal_message(
+                raw_text=deal.raw_text,
+                url_replacements=deal.url_replacements,
+                unsupported_urls=deal.unsupported_urls,
+            )
+        else:
+            formatted_message = format_deal_message(
+                affiliate_url=deal.affiliate_url or deal.original_url or "",
+                product_name=deal.product_name,
+                price=deal.price,
+                original_price=deal.original_price,
+            )
 
         # 4. Determine destination channels
         dests = list(self.destination_channels)
@@ -144,6 +151,7 @@ class DealQueuePublisher:
             status=status,
             created_at=deal.created_at,
             posted_at=datetime.utcnow() if success else None,
+            extra_affiliate_urls=deal.affiliate_urls if len(deal.affiliate_urls) > 1 else None,
             db_path=self.db_path,
         )
 

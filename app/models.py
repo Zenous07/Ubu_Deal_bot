@@ -1,5 +1,5 @@
 from datetime import datetime
-from typing import Optional
+from typing import Dict, List, Optional
 from pydantic import BaseModel, Field
 
 class DealRecord(BaseModel):
@@ -40,6 +40,9 @@ class DealPayload(BaseModel):
     expanded_url: Optional[str] = None
     platform: Optional[str] = None
     affiliate_url: Optional[str] = None
+    affiliate_urls: List[str] = Field(default_factory=list)
+    url_replacements: Dict[str, str] = Field(default_factory=dict)
+    unsupported_urls: List[str] = Field(default_factory=list)
     product_name: Optional[str] = None
     price: Optional[str] = None
     original_price: Optional[str] = None

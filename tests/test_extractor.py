@@ -1,6 +1,6 @@
 import pytest
 import httpx
-from app.pipeline.extractor import extract_urls, expand_url, extract_and_expand_first_url
+from app.pipeline.extractor import extract_urls, expand_url, expand_urls, extract_and_expand_first_url
 
 def test_extract_urls_single_and_multiple():
     text1 = "Check this deal: https://amzn.to/3xyz123 on Amazon!"
@@ -11,6 +11,14 @@ def test_extract_urls_single_and_multiple():
 
     text3 = "No links in this deal text ₹499 only"
     assert extract_urls(text3) == []
+
+def test_extract_urls_strips_trailing_markdown_and_punctuation():
+    text = "Deal *https://amzn.to/3VVFVRs* and _https://amzn.to/3VVbwml_ and [https://amzn.to/4g8UcB5]."
+    assert extract_urls(text) == [
+        "https://amzn.to/3VVFVRs",
+        "https://amzn.to/3VVbwml",
+        "https://amzn.to/4g8UcB5",
+    ]
 
 @pytest.mark.asyncio
 async def test_expand_url_follows_redirects(monkeypatch):
@@ -60,3 +68,29 @@ async def test_extract_and_expand_first_url(monkeypatch):
     msg = "Huge drop! ₹1,299 only https://fkrt.ly/loot"
     url = await extract_and_expand_first_url(msg)
     assert url == "https://www.flipkart.com/product-abc?affid=old"
+
+@pytest.mark.asyncio
+async def test_expand_url_403_falls_back_to_get(monkeypatch):
+    async def mock_head(client, url, *args, **kwargs):
+        return httpx.Response(403, request=httpx.Request("HEAD", url))
+
+    class MockStreamResponse:
+        def __init__(self, url):
+            self.is_redirect = False
+            self.headers = {}
+            self.url = httpx.URL("https://www.amazon.in/dp/B09NIKE?tag=old-21")
+
+        async def __aenter__(self):
+            return self
+
+        async def __aexit__(self, *args):
+            return False
+
+    def mock_stream(client, method, url, *args, **kwargs):
+        return MockStreamResponse(url)
+
+    monkeypatch.setattr(httpx.AsyncClient, "head", mock_head)
+    monkeypatch.setattr(httpx.AsyncClient, "stream", mock_stream)
+
+    resolved = await expand_url("https://amzn.to/3VVFVRs")
+    assert resolved == "https://www.amazon.in/dp/B09NIKE?tag=old-21"

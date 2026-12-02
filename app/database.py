@@ -43,6 +43,17 @@ def init_db(db_path: Optional[Union[str, Path]] = None, test_db: Optional[Union[
             );
         """)
 
+        # Track all affiliate URLs for multi-link deals for duplicate detection
+        cursor.execute("""
+            CREATE TABLE IF NOT EXISTS deal_urls (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                deal_id INTEGER,
+                affiliate_url TEXT,
+                posted_at DATETIME,
+                FOREIGN KEY(deal_id) REFERENCES deals(id) ON DELETE CASCADE
+            );
+        """)
+
         # Channels table
         cursor.execute("""
             CREATE TABLE IF NOT EXISTS channels (
@@ -309,6 +320,7 @@ def insert_deal(
     status: str = "pending",
     posted_at: Optional[datetime] = None,
     created_at: Optional[datetime] = None,
+    extra_affiliate_urls: Optional[List[str]] = None,
     db_path: Optional[Union[str, Path]] = None,
     test_db: Optional[Union[str, Path]] = None,
 ) -> int:
@@ -337,6 +349,12 @@ def insert_deal(
             ),
         )
         deal_id = cursor.lastrowid
+        if extra_affiliate_urls and status == "posted":
+            posted_iso = (posted or now).isoformat()
+            cursor.executemany(
+                "INSERT INTO deal_urls (deal_id, affiliate_url, posted_at) VALUES (?, ?, ?)",
+                [(deal_id, u, posted_iso) for u in extra_affiliate_urls if u],
+            )
     conn.close()
     return deal_id
 
@@ -372,11 +390,17 @@ def check_duplicate_deal(affiliate_url: str, hours: int = 24, db_path: Optional[
     cutoff = (datetime.utcnow() - timedelta(hours=hours)).isoformat()
     # Check if this exact affiliate/canonical URL was posted recently or inserted
     cursor.execute(
-        """SELECT COUNT(*) FROM deals
-           WHERE affiliate_url = ?
-           AND status = 'posted'
-           AND (posted_at >= ? OR created_at >= ?)""",
-        (affiliate_url, cutoff, cutoff),
+        """SELECT (
+            SELECT COUNT(*) FROM deals
+            WHERE affiliate_url = ?
+            AND status = 'posted'
+            AND (posted_at >= ? OR created_at >= ?)
+        ) + (
+            SELECT COUNT(*) FROM deal_urls
+            WHERE affiliate_url = ?
+            AND posted_at >= ?
+        )""",
+        (affiliate_url, cutoff, cutoff, affiliate_url, cutoff),
     )
     count = cursor.fetchone()[0]
     conn.close()

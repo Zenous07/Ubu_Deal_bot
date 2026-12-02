@@ -71,3 +71,81 @@ async def test_end_to_end_deal_flow(e2e_db, monkeypatch):
     deals = get_recent_deals(test_db=e2e_db)
     assert any(d.status == "unsupported_platform" for d in deals)
     assert len(sent_deals) == 1
+
+@pytest.mark.asyncio
+async def test_end_to_end_multi_link_nike_deal_and_duplicates(e2e_db, monkeypatch):
+    sent_deals = []
+
+    async def mock_sender(dests, text, photo_path=None):
+        sent_deals.append({"destinations": dests, "text": text, "photo_path": photo_path})
+        return True
+
+    set_config_value("min_gap_seconds", "0", test_db=e2e_db)
+
+    async def mock_expand_url(url, *args, **kwargs):
+        mapping = {
+            "https://amzn.to/3VVFVRs": "https://www.amazon.in/dp/B01MEN?tag=other-21",
+            "https://amzn.to/3VVbwml": "https://www.amazon.in/dp/B02WOMEN?tag=other-21",
+            "https://amzn.to/4g8UcB5": "https://www.amazon.in/dp/B03BAGS?tag=other-21",
+        }
+        return mapping.get(url, url)
+
+    monkeypatch.setattr("app.main.expand_url", mock_expand_url)
+
+    orchestrator = DealBotOrchestrator(db_path=e2e_db, sender_callback=mock_sender)
+
+    nike_msg = """GRAB : Upto 50% Off On Nike Shoes.
+
+Men : https://amzn.to/3VVFVRs
+Women : https://amzn.to/3VVbwml
+
+Upto 50% Off On Nike Bags & Backpacks.
+
+https://amzn.to/4g8UcB5"""
+
+    await orchestrator.process_incoming_deal(
+        DealPayload(source_channel="Nike Loot", raw_text=nike_msg)
+    )
+    await orchestrator.publisher.process_next()
+
+    assert len(sent_deals) == 1
+    out = sent_deals[0]["text"]
+    assert "GRAB : Upto 50% Off On Nike Shoes." in out
+    assert "Men : https://www.amazon.in/dp/B01MEN?tag=yourtag-21" in out
+    assert "Women : https://www.amazon.in/dp/B02WOMEN?tag=yourtag-21" in out
+    assert "Upto 50% Off On Nike Bags & Backpacks." in out
+    assert "🛒 Buy now → https://www.amazon.in/dp/B03BAGS?tag=yourtag-21" in out
+
+    # Secondary link arriving later as a standalone deal should be detected as duplicate
+    await orchestrator.process_incoming_deal(
+        DealPayload(source_channel="Nike Loot", raw_text="Nike Women Shoes\nhttps://amzn.to/3VVbwml")
+    )
+    deals = get_recent_deals(test_db=e2e_db)
+    assert any(d.status == "duplicate" for d in deals)
+    assert len(sent_deals) == 1
+
+@pytest.mark.asyncio
+async def test_end_to_end_mixed_unsupported_and_supported_urls(e2e_db, monkeypatch):
+    sent_deals = []
+
+    async def mock_sender(dests, text, photo_path=None):
+        sent_deals.append({"destinations": dests, "text": text, "photo_path": photo_path})
+        return True
+
+    set_config_value("min_gap_seconds", "0", test_db=e2e_db)
+
+    async def mock_expand_url(url, *args, **kwargs):
+        if "amzn.to/valid" in url:
+            return "https://www.amazon.in/dp/B09VALID?tag=old-21"
+        return url
+
+    monkeypatch.setattr("app.main.expand_url", mock_expand_url)
+    orchestrator = DealBotOrchestrator(db_path=e2e_db, sender_callback=mock_sender)
+
+    msg = "Join: https://t.me/spamchannel\nNike Cap\n₹499\nhttps://amzn.to/valid"
+    await orchestrator.process_incoming_deal(DealPayload(source_channel="Mixed", raw_text=msg))
+    await orchestrator.publisher.process_next()
+
+    assert len(sent_deals) == 1
+    assert "https://www.amazon.in/dp/B09VALID?tag=yourtag-21" in sent_deals[0]["text"]
+    assert "t.me/spamchannel" not in sent_deals[0]["text"]

@@ -61,53 +61,72 @@ class DealBotOrchestrator:
         """
         try:
             # Stage 2: URL Extractor & Expander
-            urls = extract_urls(payload.raw_text)
-            if not urls:
+            raw_urls = extract_urls(payload.raw_text)
+            if not raw_urls:
                 # Silently ignore messages without product links
                 return
 
-            first_url = urls[0]
-            payload.original_url = first_url
-            expanded_url = await expand_url(first_url)
-            payload.expanded_url = expanded_url
+            # Deduplicate extracted URLs while preserving order
+            unique_urls = list(dict.fromkeys(raw_urls))
+            expanded_urls = list(await asyncio.gather(*(expand_url(u) for u in unique_urls)))
 
-            # Stage 3: Platform Detection
-            tag_record = detect_platform(expanded_url, db_path=self.db_path)
-            if not tag_record:
+            # Stage 3 & 4: Platform Detection & Affiliate Tag Replacement for all URLs
+            url_replacements = {}
+            unsupported_urls = []
+            supported_entries = []  # (orig_url, expanded_url, platform_name, tagged_url)
+
+            for orig_url, exp_url in zip(unique_urls, expanded_urls):
+                tag_record = detect_platform(exp_url, db_path=self.db_path)
+                if not tag_record:
+                    unsupported_urls.append(orig_url)
+                    continue
+                tagged = replace_affiliate_tag(exp_url, tag_record)
+                url_replacements[orig_url] = tagged
+                supported_entries.append((orig_url, exp_url, tag_record.platform_name, tagged))
+
+            if not supported_entries:
                 # Unsupported platform: log and skip
+                first_expanded = expanded_urls[0]
+                payload.original_url = unique_urls[0]
+                payload.expanded_url = first_expanded
                 payload.status = "unsupported_platform"
                 insert_deal(
                     source_channel=payload.source_channel,
                     platform=None,
                     product_name=None,
-                    original_url=expanded_url,
+                    original_url=first_expanded,
                     status="unsupported_platform",
                     created_at=payload.created_at,
                     db_path=self.db_path,
                 )
-                add_log("INFO", f"Skipped deal with unsupported platform: {expanded_url}", db_path=self.db_path)
+                add_log("INFO", f"Skipped deal with unsupported platform: {first_expanded}", db_path=self.db_path)
                 return
 
-            payload.platform = tag_record.platform_name
+            primary_orig, primary_expanded, primary_platform, primary_tagged = supported_entries[0]
+            unique_tagged_urls = list(dict.fromkeys(entry[3] for entry in supported_entries))
 
-            # Stage 4: Affiliate Tag Replacement
-            tagged_url = replace_affiliate_tag(expanded_url, tag_record)
-            payload.affiliate_url = tagged_url
+            payload.original_url = primary_orig
+            payload.expanded_url = primary_expanded
+            payload.platform = primary_platform
+            payload.affiliate_url = primary_tagged
+            payload.affiliate_urls = unique_tagged_urls
+            payload.url_replacements = url_replacements
+            payload.unsupported_urls = unsupported_urls
 
-            # Stage 5: Duplicate Check
-            if is_duplicate_deal(tagged_url, db_path=self.db_path):
+            # Stage 5: Duplicate Check (drop only if ALL supported URLs in message are duplicates)
+            if all(is_duplicate_deal(u, db_path=self.db_path) for u in unique_tagged_urls):
                 payload.status = "duplicate"
                 insert_deal(
                     source_channel=payload.source_channel,
                     platform=payload.platform,
                     product_name=None,
-                    original_url=expanded_url,
-                    affiliate_url=tagged_url,
+                    original_url=primary_expanded,
+                    affiliate_url=primary_tagged,
                     status="duplicate",
                     created_at=payload.created_at,
                     db_path=self.db_path,
                 )
-                add_log("INFO", f"Duplicate deal dropped: {tagged_url}", db_path=self.db_path)
+                add_log("INFO", f"Duplicate deal dropped: {primary_tagged}", db_path=self.db_path)
                 return
 
             # Stage 6: Product & Price Parsing

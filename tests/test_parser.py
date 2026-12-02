@@ -46,3 +46,20 @@ https://amzn.to/3xyz"""
     assert details["product_name"] == "boAt Rockerz 255 Pro+"
     assert details["price"] == "₹999"
     assert details["original_price"] == "₹1,999"
+
+def test_extract_product_name_skips_spaced_price_and_variant_url_lines():
+    msg = """₹ 999
+Rs. 1,499
+M.R.P.: ₹2,999
+Men : https://amzn.to/3VVFVRs
+Nike Running Shoes"""
+    assert extract_product_name(msg) == "Nike Running Shoes"
+
+    inline_msg = "Nike Shoes https://amzn.to/3VVFVRs"
+    assert extract_product_name(inline_msg) == "Nike Shoes"
+
+def test_extract_prices_mrp_before_deal_price():
+    msg = "M.R.P.: ₹1,999 | Deal Price ₹999"
+    disc, orig = extract_prices(msg)
+    assert disc == "₹999"
+    assert orig == "₹1,999"

@@ -5,7 +5,7 @@ from bs4 import BeautifulSoup
 # Regex patterns for price matching
 PRICE_PATTERN = re.compile(r'(?:₹|Rs\.?|INR)\s*([0-9]+(?:,[0-9]+)*)', re.IGNORECASE)
 MRP_PATTERN = re.compile(
-    r'(?:MRP|M\.R\.P|was|Was|Original Price|MRP\s*:?)\s*(?:₹|Rs\.?|INR)?\s*([0-9]+(?:,[0-9]+)*)',
+    r'(?:M\.?R\.?P\.?|was|Original\s*Price)\s*[:\-]?\s*(?:₹|Rs\.?|INR)?\s*([0-9]+(?:,[0-9]+)*)',
     re.IGNORECASE,
 )
 STRIKETHROUGH_PATTERN = re.compile(
@@ -38,12 +38,21 @@ def extract_product_name(text: str) -> Optional[str]:
         # Skip pure URLs
         if re.match(r'^https?://', cleaned, re.IGNORECASE):
             continue
-        # Skip price-leading lines
-        if re.match(r'^(?:₹|Rs\.?|INR|MRP|was)\b', cleaned, re.IGNORECASE):
+        # Skip price-leading lines (e.g. ₹999, ₹ 999, Rs. 499, INR 999, MRP: 1999, was 999)
+        if re.match(r'^(?:₹\s*\d|Rs\.?\s*\d|INR\s*\d|M\.?R\.?P\.?(?:\b|\s*:)|was\b)', cleaned, re.IGNORECASE):
             continue
         # Skip emoji-only or short social call-to-actions if not the product
         if cleaned.startswith("🛒") and "buy" in cleaned.lower():
             continue
+        # If line contains an inline URL, strip the URL; skip if only a short label (e.g. "Men :") remains
+        had_url = bool(re.search(r'https?://\S+', cleaned, re.IGNORECASE))
+        if had_url:
+            raw_without_url = re.sub(r'https?://\S+', '', cleaned, flags=re.IGNORECASE).strip()
+            has_label_sep = bool(re.search(r'[:\-–—]\s*$', raw_without_url))
+            without_url = raw_without_url.strip(" :-–—|•[]()")
+            if not without_url or (has_label_sep and len(without_url.split()) <= 2):
+                continue
+            cleaned = without_url
         # Clean markdown wrappers like bold/italic if entire line is wrapped
         cleaned = re.sub(r'^\*+|\*+$|^_+|_+$', '', cleaned).strip()
         if cleaned:
@@ -81,11 +90,17 @@ def extract_prices(text: str) -> Tuple[Optional[str], Optional[str]]:
     original_price = explicit_mrp
 
     if all_prices:
-        discounted_price = all_prices[0]
-        # If no explicit MRP yet and there's a second price, use it as MRP
-        if not original_price and len(all_prices) > 1:
-            if all_prices[1] != discounted_price:
-                original_price = all_prices[1]
+        if original_price and all_prices[0] == original_price:
+            # MRP appeared before the discounted price (e.g. "MRP ₹1,999 | Deal ₹999")
+            non_mrp = [p for p in all_prices if p != original_price]
+            if non_mrp:
+                discounted_price = non_mrp[0]
+        else:
+            discounted_price = all_prices[0]
+            # If no explicit MRP yet and there's a second price, use it as MRP
+            if not original_price and len(all_prices) > 1:
+                if all_prices[1] != discounted_price:
+                    original_price = all_prices[1]
 
     return discounted_price, original_price
 
