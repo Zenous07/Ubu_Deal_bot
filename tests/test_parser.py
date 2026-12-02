@@ -63,3 +63,13 @@ def test_extract_prices_mrp_before_deal_price():
     disc, orig = extract_prices(msg)
     assert disc == "₹999"
     assert orig == "₹1,999"
+
+
+def test_extract_prices_reg_at_format():
+    msg = """💥Solimo Container, 1900 ml, Set of 4
+💰Deal @ Rs.258🔥. ❌Reg @ 399
+🔗https://link.amazon/B0dspBPfE"""
+    assert extract_product_name(msg) == "💥Solimo Container, 1900 ml, Set of 4"
+    disc, orig = extract_prices(msg)
+    assert disc == "₹258"
+    assert orig == "₹399"

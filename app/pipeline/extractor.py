@@ -45,6 +45,22 @@ def is_potential_shortener(url: str) -> bool:
     domain = domain_match.group(1).lower()
     return any(domain == s or domain.endswith("." + s) for s in SHORTENER_DOMAINS)
 
+def normalize_shorthand_url(url: str) -> str:
+    """
+    Normalize non-standard channel shorthand URLs (e.g. https://link.amazon/B0dspBPfE)
+    into standard canonical URLs before expansion/platform detection.
+    """
+    if not url:
+        return url
+    match = re.match(r'^https?://(?:www\.)?link\.amazon/([A-Za-z0-9]{10})(?:[/?#].*)?$', url.strip(), re.IGNORECASE)
+    if match:
+        asin = match.group(1)
+        return f"https://www.amazon.in/dp/{asin}"
+    match_path = re.match(r'^https?://(?:www\.)?link\.amazon/(.+)$', url.strip(), re.IGNORECASE)
+    if match_path:
+        return f"https://www.amazon.in/{match_path.group(1).lstrip('/')}"
+    return url
+
 async def expand_url(url: str, timeout: float = 8.0, max_redirects: int = 5) -> str:
     """
     Follow redirect chains via HTTP HEAD requests to retrieve the canonical destination URL.
@@ -52,6 +68,10 @@ async def expand_url(url: str, timeout: float = 8.0, max_redirects: int = 5) -> 
     """
     if not url:
         return url
+
+    normalized = normalize_shorthand_url(url)
+    if normalized != url:
+        return normalized
 
     headers = {"User-Agent": DEFAULT_USER_AGENT}
     current_url = url

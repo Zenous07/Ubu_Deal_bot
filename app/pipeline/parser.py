@@ -5,7 +5,7 @@ from bs4 import BeautifulSoup
 # Regex patterns for price matching
 PRICE_PATTERN = re.compile(r'(?:₹|Rs\.?|INR)\s*([0-9]+(?:,[0-9]+)*)', re.IGNORECASE)
 MRP_PATTERN = re.compile(
-    r'(?:M\.?R\.?P\.?|was|Original\s*Price)\s*[:\-]?\s*(?:₹|Rs\.?|INR)?\s*([0-9]+(?:,[0-9]+)*)',
+    r'(?:M\.?R\.?P\.?|was|Original\s*Price|Reg(?:ular)?(?:\s*Price)?)\s*(?:@|[:\-])?\s*(?:₹|Rs\.?|INR)?\s*([0-9]+(?:,[0-9]+)*)',
     re.IGNORECASE,
 )
 STRIKETHROUGH_PATTERN = re.compile(

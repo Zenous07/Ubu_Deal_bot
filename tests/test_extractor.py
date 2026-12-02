@@ -94,3 +94,9 @@ async def test_expand_url_403_falls_back_to_get(monkeypatch):
 
     resolved = await expand_url("https://amzn.to/3VVFVRs")
     assert resolved == "https://www.amazon.in/dp/B09NIKE?tag=old-21"
+
+
+@pytest.mark.asyncio
+async def test_expand_url_normalizes_link_amazon_asin():
+    assert await expand_url("https://link.amazon/B0dspBPfE") == "https://www.amazon.in/B0dspBPfE"
+    assert await expand_url("https://link.amazon/B09NIKE123") == "https://www.amazon.in/dp/B09NIKE123"
