@@ -166,3 +166,20 @@ def test_logs(test_db):
     assert len(logs) == 1
     assert logs[0]["level"] == "ERROR"
     assert "Test error" in logs[0]["message"]
+
+
+def test_ist_timestamps(test_db):
+    from datetime import datetime, timedelta, timezone
+    from app.time_utils import now_ist, to_naive_ist, IST
+
+    before_utc = datetime.now(timezone.utc).replace(tzinfo=None)
+    ist_now = now_ist()
+    after_utc = datetime.now(timezone.utc).replace(tzinfo=None)
+
+    assert ist_now.tzinfo is None
+    assert before_utc + timedelta(hours=5, minutes=29) <= ist_now <= after_utc + timedelta(hours=5, minutes=31)
+
+    aware_utc = datetime(2026, 12, 2, 15, 0, 0, tzinfo=timezone.utc)
+    assert to_naive_ist(aware_utc) == datetime(2026, 12, 2, 20, 30, 0)
+    assert to_naive_ist(datetime(2026, 12, 2, 20, 30, 0)) == datetime(2026, 12, 2, 20, 30, 0)
+    assert IST.utcoffset(None) == timedelta(hours=5, minutes=30)

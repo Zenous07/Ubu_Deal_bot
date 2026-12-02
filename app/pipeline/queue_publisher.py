@@ -5,6 +5,7 @@ from datetime import datetime, timedelta
 from pathlib import Path
 from typing import Optional, Callable, Awaitable, List, Union
 from app.models import DealPayload
+from app.time_utils import now_ist, to_naive_ist
 from app.database import (
     insert_deal,
     get_config_value,
@@ -69,7 +70,7 @@ class DealQueuePublisher:
         except (ValueError, TypeError):
             freshness_mins = 10
 
-        age = datetime.utcnow() - deal.created_at
+        age = now_ist() - to_naive_ist(deal.created_at)
         if age > timedelta(minutes=freshness_mins):
             # Discard as stale
             insert_deal(
@@ -150,7 +151,7 @@ class DealQueuePublisher:
             has_photo=deal.has_photo,
             status=status,
             created_at=deal.created_at,
-            posted_at=datetime.utcnow() if success else None,
+            posted_at=now_ist() if success else None,
             extra_affiliate_urls=deal.affiliate_urls if len(deal.affiliate_urls) > 1 else None,
             db_path=self.db_path,
         )

@@ -71,8 +71,9 @@ async def test_queue_discards_stale_deals(pub_db):
         destination_channels=["@my_dest_channel"],
     )
 
+    from app.time_utils import now_ist
     # Payload created 15 minutes ago (exceeds default 10m freshness window)
-    old_time = datetime.utcnow() - timedelta(minutes=15)
+    old_time = now_ist() - timedelta(minutes=15)
     payload = DealPayload(
         source_channel="Loot Source",
         raw_text="Stale item\n₹100\nhttps://amzn.to/abc",

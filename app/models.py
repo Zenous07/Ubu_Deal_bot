@@ -2,6 +2,8 @@ from datetime import datetime
 from typing import Dict, List, Optional
 from pydantic import BaseModel, Field
 
+from app.time_utils import now_ist
+
 class DealRecord(BaseModel):
     id: Optional[int] = None
     source_channel: str
@@ -49,6 +51,6 @@ class DealPayload(BaseModel):
     has_photo: bool = False
     photo_path: Optional[str] = None
     photo_bytes: Optional[bytes] = None
-    created_at: datetime = Field(default_factory=datetime.utcnow)
+    created_at: datetime = Field(default_factory=now_ist)
     status: str = "pending"
     error_message: Optional[str] = None

@@ -1,7 +1,8 @@
 import pytest
-from datetime import datetime, timedelta
+from datetime import timedelta
 from app.database import init_db, insert_deal, set_config_value
 from app.pipeline.duplicate_checker import is_duplicate_deal
+from app.time_utils import now_ist
 
 @pytest.fixture
 def db_with_deal(tmp_path):
@@ -18,8 +19,8 @@ def db_with_deal(tmp_path):
         affiliate_url="https://www.amazon.in/dp/B0812345?tag=mytag-21",
         has_photo=False,
         status="posted",
-        created_at=datetime.utcnow() - timedelta(hours=2),
-        posted_at=datetime.utcnow() - timedelta(hours=2),
+        created_at=now_ist() - timedelta(hours=2),
+        posted_at=now_ist() - timedelta(hours=2),
         test_db=db_file,
     )
     return db_file
@@ -48,8 +49,8 @@ def test_is_duplicate_deal_outside_window(tmp_path):
         price="₹1,499",
         affiliate_url="https://www.amazon.in/dp/B0812345?tag=mytag-21",
         status="posted",
-        created_at=datetime.utcnow() - timedelta(hours=30),
-        posted_at=datetime.utcnow() - timedelta(hours=30),
+        created_at=now_ist() - timedelta(hours=30),
+        posted_at=now_ist() - timedelta(hours=30),
         test_db=db_file,
     )
     dup_url = "https://www.amazon.in/dp/B0812345?tag=mytag-21"

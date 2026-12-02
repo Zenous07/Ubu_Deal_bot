@@ -4,6 +4,7 @@ from pathlib import Path
 from typing import List, Optional, Dict, Any, Union
 from app.config import config
 from app.models import DealRecord, ChannelRecord, AffiliateTagRecord
+from app.time_utils import now_ist, to_naive_ist
 
 def _resolve_db_path(db_path: Optional[Union[str, Path]] = None, test_db: Optional[Union[str, Path]] = None) -> Path:
     target = test_db or db_path or config.db_path
@@ -325,8 +326,8 @@ def insert_deal(
     test_db: Optional[Union[str, Path]] = None,
 ) -> int:
     conn = get_db_connection(db_path=db_path, test_db=test_db)
-    now = created_at or datetime.utcnow()
-    posted = posted_at or (now if status == "posted" else None)
+    now = to_naive_ist(created_at) if created_at else now_ist()
+    posted = to_naive_ist(posted_at) if posted_at else (now if status == "posted" else None)
     with conn:
         cursor = conn.cursor()
         cursor.execute(
@@ -387,7 +388,7 @@ def check_duplicate_deal(affiliate_url: str, hours: int = 24, db_path: Optional[
         return False
     conn = get_db_connection(db_path=db_path, test_db=test_db)
     cursor = conn.cursor()
-    cutoff = (datetime.utcnow() - timedelta(hours=hours)).isoformat()
+    cutoff = (now_ist() - timedelta(hours=hours)).isoformat()
     # Check if this exact affiliate/canonical URL was posted recently or inserted
     cursor.execute(
         """SELECT (
@@ -409,7 +410,7 @@ def check_duplicate_deal(affiliate_url: str, hours: int = 24, db_path: Optional[
 def get_deal_stats(db_path: Optional[Union[str, Path]] = None, test_db: Optional[Union[str, Path]] = None) -> Dict[str, int]:
     conn = get_db_connection(db_path=db_path, test_db=test_db)
     cursor = conn.cursor()
-    now = datetime.utcnow()
+    now = now_ist()
     start_of_today = datetime(now.year, now.month, now.day).isoformat()
     start_of_week = (now - timedelta(days=now.weekday())).replace(hour=0, minute=0, second=0, microsecond=0).isoformat()
 
@@ -439,7 +440,7 @@ def add_log(level: str, message: str, db_path: Optional[Union[str, Path]] = None
     with conn:
         conn.execute(
             "INSERT INTO logs (level, message, created_at) VALUES (?, ?, ?)",
-            (level.upper(), message, datetime.utcnow().isoformat()),
+            (level.upper(), message, now_ist().isoformat()),
         )
     conn.close()
 
