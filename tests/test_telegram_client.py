@@ -69,3 +69,28 @@ async def test_telegram_client_handles_floodwait(tg_db, monkeypatch):
     )
     assert success is True
     assert call_count == 2
+
+
+@pytest.mark.asyncio
+async def test_telegram_client_trims_long_photo_caption_keeping_link(tg_db, tmp_path):
+    mock_telethon = AsyncMock()
+    mock_telethon.send_file = AsyncMock(return_value=True)
+
+    test_img = tmp_path / "test.jpg"
+    test_img.write_bytes(b"dummy image")
+
+    link = "https://www.amazon.in/dp/B0LONG123?tag=mytag-21"
+    long_text = ("Very long product description " * 50) + f"\n🛒 Buy now → {link}"
+
+    client = TelegramBotClient(db_path=tg_db, client=mock_telethon)
+    success = await client.send_deal(
+        destinations=["-100222222"],
+        text=long_text,
+        photo_path=str(test_img),
+    )
+
+    assert success is True
+    mock_telethon.send_file.assert_called_once()
+    sent_caption = mock_telethon.send_file.call_args.kwargs["caption"]
+    assert len(sent_caption.encode("utf-16-le")) // 2 <= 1024
+    assert link in sent_caption

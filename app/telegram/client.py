@@ -8,6 +8,7 @@ from telethon.errors import FloodWaitError
 from app.config import config
 from app.database import get_channels, add_log
 from app.models import DealPayload
+from app.pipeline.formatter import trim_caption
 
 def normalize_telegram_target(target: Union[str, int]) -> Union[str, int]:
     """Normalize Telegram target to int (-100...) or @username."""
@@ -75,7 +76,8 @@ class TelegramBotClient:
             for attempt in range(max_retries):
                 try:
                     if photo_path and Path(photo_path).exists():
-                        await self.client.send_file(dest_target, str(photo_path), caption=text)
+                        caption = trim_caption(text)
+                        await self.client.send_file(dest_target, str(photo_path), caption=caption)
                     else:
                         await self.client.send_message(dest_target, text)
                     success = True
