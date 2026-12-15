@@ -11,6 +11,9 @@ URL_REGEX = re.compile(
 
 SHORTENER_DOMAINS = {
     "amzn.to",
+    "amzn.in",
+    "a.co",
+    "link.amazon",
     "fkrt.ly",
     "dl.flipkart.com",
     "bit.ly",
@@ -69,10 +72,6 @@ async def expand_url(url: str, timeout: float = 8.0, max_redirects: int = 5) -> 
     if not url:
         return url
 
-    normalized = normalize_shorthand_url(url)
-    if normalized != url:
-        return normalized
-
     headers = {"User-Agent": DEFAULT_USER_AGENT}
     current_url = url
 
@@ -88,8 +87,8 @@ async def expand_url(url: str, timeout: float = 8.0, max_redirects: int = 5) -> 
                     loc = resp.headers.get("Location") or resp.headers.get("location")
                     if loc:
                         return urljoin(str(resp.url), loc)
-                if resp.status_code in (400, 403, 405):
-                    # Fallback to GET for servers that reject or block HEAD
+                if resp.status_code in (400, 403, 404, 405):
+                    # Fallback to GET for servers that reject, block, or 404 on HEAD (e.g. link.amazon)
                     async with client.stream("GET", current_url, headers=headers) as get_resp:
                         if get_resp.is_redirect:
                             loc = get_resp.headers.get("Location") or get_resp.headers.get("location")

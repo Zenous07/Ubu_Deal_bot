@@ -1,6 +1,6 @@
 import pytest
 import httpx
-from app.pipeline.extractor import extract_urls, expand_url, expand_urls, extract_and_expand_first_url
+from app.pipeline.extractor import extract_urls, expand_url, expand_urls, extract_and_expand_first_url, is_potential_shortener
 
 def test_extract_urls_single_and_multiple():
     text1 = "Check this deal: https://amzn.to/3xyz123 on Amazon!"
@@ -97,6 +97,29 @@ async def test_expand_url_403_falls_back_to_get(monkeypatch):
 
 
 @pytest.mark.asyncio
-async def test_expand_url_normalizes_link_amazon_asin():
-    assert await expand_url("https://link.amazon/B0dspBPfE") == "https://www.amazon.in/B0dspBPfE"
-    assert await expand_url("https://link.amazon/B09NIKE123") == "https://www.amazon.in/dp/B09NIKE123"
+async def test_expand_url_404_on_head_falls_back_to_get_for_link_amazon(monkeypatch):
+    assert is_potential_shortener("https://link.amazon/B0e0x68ma") is True
+
+    async def mock_head(client, url, *args, **kwargs):
+        return httpx.Response(404, request=httpx.Request("HEAD", url))
+
+    class MockStreamResponse:
+        def __init__(self, url):
+            self.is_redirect = False
+            self.headers = {}
+            self.url = httpx.URL("https://www.amazon.in/dp/B0HGGMT747?tag=old-21&linkCode=ml1")
+
+        async def __aenter__(self):
+            return self
+
+        async def __aexit__(self, *args):
+            return False
+
+    def mock_stream(client, method, url, *args, **kwargs):
+        return MockStreamResponse(url)
+
+    monkeypatch.setattr(httpx.AsyncClient, "head", mock_head)
+    monkeypatch.setattr(httpx.AsyncClient, "stream", mock_stream)
+
+    resolved = await expand_url("https://link.amazon/B0e0x68ma")
+    assert resolved == "https://www.amazon.in/dp/B0HGGMT747?tag=old-21&linkCode=ml1"
