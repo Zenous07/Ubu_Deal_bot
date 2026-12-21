@@ -9,11 +9,14 @@ from dotenv import load_dotenv  # pip install python-dotenv
 load_dotenv(Path(__file__).resolve().parent.parent / ".env")
 
 class Config(BaseModel):
-    # Telegram Userbot settings
+    # Telegram Userbot settings (source channel listener)
     telegram_api_id: Optional[int] = Field(default=None)
     telegram_api_hash: Optional[str] = Field(default=None)
     telegram_phone: Optional[str] = Field(default=None)
     telegram_session_name: str = Field(default="dealbot")
+
+    # Telegram Bot settings (destination channel publisher)
+    telegram_bot_token: Optional[str] = Field(default=None)
 
     # Dashboard settings
     dashboard_host: str = Field(default="127.0.0.1")
@@ -51,6 +54,9 @@ class Config(BaseModel):
 
         if "TELEGRAM_SESSION_NAME" in os.environ and os.environ["TELEGRAM_SESSION_NAME"].strip():
             self.telegram_session_name = os.environ["TELEGRAM_SESSION_NAME"].strip()
+
+        if "TELEGRAM_BOT_TOKEN" in os.environ:
+            self.telegram_bot_token = os.environ["TELEGRAM_BOT_TOKEN"].strip() or None
 
         if "DASHBOARD_HOST" in os.environ and os.environ["DASHBOARD_HOST"].strip():
             self.dashboard_host = os.environ["DASHBOARD_HOST"].strip()

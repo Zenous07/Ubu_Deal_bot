@@ -92,11 +92,12 @@ chmod +x scripts/*.sh
 The setup script creates the virtual environment, installs Python packages, sets up Node.js dependencies for WhatsApp, initializes SQLite `data/dealbot.db`, and configures the `systemd` user service.
 
 ### 2. Configure Credentials (`.env`)
-Edit `.env` and provide your Telegram API credentials (obtainable from https://my.telegram.org):
+Edit `.env` and provide your Telegram API credentials (obtainable from https://my.telegram.org) for reading source channels as a user, and your Bot Token (from `@BotFather`) for posting to destination channels as a bot:
 ```env
 TELEGRAM_API_ID=1234567
 TELEGRAM_API_HASH=your_api_hash_here
 TELEGRAM_PHONE=+919876543210
+TELEGRAM_BOT_TOKEN=123456789:your_bot_token_here
 ```
 
 ### 3. One-Time Telegram Authentication

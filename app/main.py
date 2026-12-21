@@ -149,15 +149,18 @@ class DealBotOrchestrator:
         # 1. Start publisher loop
         await self.publisher.start()
 
-        # 2. Start Telegram listener if credentials configured
+        # 2. Start Telegram userbot listener if credentials configured
         if config.telegram_api_id and config.telegram_api_hash:
             try:
                 await self.telegram_client.start_listening()
-                add_log("INFO", "Telegram userbot listener active.", db_path=self.db_path)
+                add_log("INFO", "Telegram userbot listener active (reading source channels).", db_path=self.db_path)
             except Exception as e:
                 add_log("WARNING", f"Telegram listener could not start (login required): {e}", db_path=self.db_path)
         else:
             add_log("WARNING", "Telegram API credentials not set. Set TELEGRAM_API_ID in .env or run python -m app.telegram.auth", db_path=self.db_path)
+
+        if not config.telegram_bot_token:
+            add_log("WARNING", "TELEGRAM_BOT_TOKEN not set. Bot cannot send deals to destination channels until configured.", db_path=self.db_path)
 
         # 3. Start WhatsApp bridge
         try:
