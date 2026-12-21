@@ -1,0 +1,16 @@
+cd Documents
+cd Ubu_deal_bot
+source venv/bin/activate
+./scripts/setup.sh
+./scripts/run.sh
+
+systemctl --user daemon-reload
+systemctl --user enable --now dealbot
+
+systemctl --user status dealbot #check if its running
+systemctl --user stop dealbot #stop
+systemctl --user restart dealbot #restart dealbot
+journalctl --user -u dealbot -f #for live background logs
+
+sudo systemctl mask sleep.target suspend.target hibernate.target hybrid-sleep.target
+sudo systemctl unmask sleep.target suspend.target hibernate.target hybrid-sleep.target
